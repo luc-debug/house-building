@@ -1,0 +1,7 @@
+:root { font-family: 'DM Sans', system-ui, sans-serif; color: #27352f; background: #f5f6f2; font-synthesis: none; }
+* { box-sizing: border-box; }
+body { margin: 0; min-width: 860px; }
+button, input, select { font: inherit; }
+button { cursor: pointer; }
+button:disabled { cursor: not-allowed; opacity: .48; }
+button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible { outline: 3px solid #7fae98; outline-offset: 2px; }
