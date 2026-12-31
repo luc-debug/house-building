@@ -73,7 +73,7 @@ describe('übertragenes Gebäudemodell', () => {
   })
 
   it('übernimmt Brüstungs- und Fensterhöhen der Giebel aus dem Schnitt', () => {
-    for (const [floor, bottom, height] of [['eg', 1.575, 0.885], ['og', 0.96, 1.135]] as const) {
+    for (const [floor, bottom, height] of [['eg', 1.575, 1.01], ['og', 0.96, 1.01]] as const) {
       const gableWalls = walls.filter((wall) => wall.floor === floor && wall.from[0] === 0 && wall.to[0] === 9.49)
       expect(gableWalls).toHaveLength(2)
       for (const wall of gableWalls) {
@@ -83,6 +83,12 @@ describe('übertragenes Gebäudemodell', () => {
         }
       }
     }
+  })
+
+  it('setzt alle Fenster mit Brüstung auf 1,01 m inklusive Rahmen', () => {
+    const raisedWindows = walls.flatMap((wall) => wall.openings ?? []).filter((opening) => opening.kind === 'window' && opening.bottom > 0)
+    expect(raisedWindows.length).toBeGreaterThan(0)
+    for (const opening of raisedWindows) expect(opening.height).toBe(1.01)
   })
 
   it('hat in beiden Geschossen die angegebene Hausbreite', () => {

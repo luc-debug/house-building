@@ -49,15 +49,17 @@ function wallMesh(group: THREE.Group, wall: Wall, height: number, elevation: num
   const length = Math.hypot(dx, dz)
   const angle = -Math.atan2(dz, dx)
   const material = wall.exterior ? facade : interior
+  const cornerInset = wall.exterior && wall.floor !== 'garage' ? wall.thickness / 2 : 0
+  const wallEnd = length - cornerInset
   const openings = [...(wall.openings ?? [])].sort((a, b) => a.at - b.at)
   const segment = (start: number, end: number, bottom: number, top: number, mat: THREE.Material, thick = wall.thickness) => {
     const center = (start + end) / 2
     box(group, end - start, top - bottom, thick, x + dx * center / length, elevation + (bottom + top) / 2, z + dz * center / length, mat, angle)
   }
-  let cursor = 0
+  let cursor = cornerInset
   for (const opening of openings) {
-    const start = Math.max(cursor, Math.min(length, opening.at))
-    const end = Math.min(length, opening.at + opening.width)
+    const start = Math.max(cursor, Math.min(wallEnd, opening.at))
+    const end = Math.min(wallEnd, opening.at + opening.width)
     if (end <= start) continue
     segment(cursor, start, 0, plan ? 0.18 : height, material)
     if (!plan) {
@@ -137,7 +139,7 @@ function wallMesh(group: THREE.Group, wall: Wall, height: number, elevation: num
     }
     cursor = end
   }
-  segment(cursor, length, 0, plan ? 0.18 : height, material)
+  segment(cursor, wallEnd, 0, plan ? 0.18 : height, material)
 }
 
 function horizontalShape(points: [number, number][], holes: [number, number][][], y: number, material: THREE.Material): THREE.Mesh {
@@ -214,13 +216,6 @@ function addRoof(group: THREE.Group, y: number, rise: number, ridge: 'lengthwise
     const [x2, z2] = point(edge, maxZ)
     box(group, Math.hypot(x2 - x1, z2 - z1), 0.14, 0.12, (x1 + x2) / 2, y - 0.035, (z1 + z2) / 2, trim, -Math.atan2(z2 - z1, x2 - x1))
     cylinderBetween(group, new THREE.Vector3(x1, y - 0.09, z1), new THREE.Vector3(x2, y - 0.09, z2), 0.075, trim, 16)
-    const outward = new THREE.Vector2((x1 + x2) / 2 - 4.745, (z1 + z2) / 2 - 5.8075).normalize()
-    for (const [endX, endZ, otherX, otherZ] of [[x1, z1, x2, z2], [x2, z2, x1, z1]]) {
-      const inward = new THREE.Vector2(otherX - endX, otherZ - endZ).normalize().multiplyScalar(0.17)
-      const downspoutX = endX + inward.x - outward.x * 0.11
-      const downspoutZ = endZ + inward.y - outward.y * 0.11
-      cylinderBetween(group, new THREE.Vector3(downspoutX, 0.12, downspoutZ), new THREE.Vector3(downspoutX, y - 0.12, downspoutZ), 0.045, trim, 12)
-    }
   }
   cylinderBetween(group, new THREE.Vector3(...vertex(4.745, y + rise + 0.035, minZ) as [number, number, number]), new THREE.Vector3(...vertex(4.745, y + rise + 0.035, maxZ) as [number, number, number]), 0.095, trim, 16)
   const gable = new THREE.BufferGeometry()
@@ -392,6 +387,16 @@ function addScene(group: THREE.Group, props: Omit<Props, 'kitchenFocus'>, surfac
     const y = wall.floor === 'og' ? project.dimensions.egHeight : 0
     const height = wall.floor === 'garage' ? project.dimensions.garageHeight : wall.floor === 'og' ? project.dimensions.ogHeight : project.dimensions.egHeight
     wallMesh(group, wall, height, y, facade, interior, frame, glass, plan)
+  }
+  for (const f of ['eg', 'og'] as const) {
+    if (!visible(f)) continue
+    const exterior = walls.find((wall) => wall.floor === f && wall.exterior)
+    if (!exterior) continue
+    const elevation = f === 'og' ? project.dimensions.egHeight : 0
+    const height = plan ? 0.18 : project.dimensions[`${f}Height`]
+    for (const [x, z] of house) {
+      box(group, exterior.thickness, height, exterior.thickness, x, elevation + height / 2, z, facade)
+    }
   }
   if (visible('eg')) {
     addKitchen(group, plan)

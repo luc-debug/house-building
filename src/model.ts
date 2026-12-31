@@ -61,9 +61,9 @@ export const siteLayout = {
 } as const
 
 export const walls: Wall[] = [
-  { floor: 'eg', from: [0, 0], to: [9.49, 0], thickness: 0.365, exterior: true, openings: [win(0.99, 2.135, 1.575, 0.885)] },
-  { floor: 'eg', from: [9.49, 0], to: [9.49, 11.615], thickness: 0.365, exterior: true, openings: [win(1.115, 1.01, 0.23, 2.22), win(4.35, 3.89, 0, 2.22)] },
-  { floor: 'eg', from: [0, 11.615], to: [9.49, 11.615], thickness: 0.365, exterior: true, openings: [win(2.04, 1.135, 1.575, 0.885), win(5.615, 2.26, 1.575, 0.885)] },
+  { floor: 'eg', from: [0, 0], to: [9.49, 0], thickness: 0.365, exterior: true, openings: [win(0.99, 2.135, 1.575, 1.01)] },
+  { floor: 'eg', from: [9.49, 0], to: [9.49, 11.615], thickness: 0.365, exterior: true, openings: [win(1.115, 1.01, 0.23, 1.01), win(4.35, 3.89, 0, 2.22)] },
+  { floor: 'eg', from: [0, 11.615], to: [9.49, 11.615], thickness: 0.365, exterior: true, openings: [win(2.04, 1.135, 1.575, 1.01), win(5.615, 2.26, 1.575, 1.01)] },
   { floor: 'eg', from: [0, 0], to: [0, 11.615], thickness: 0.365, exterior: true, openings: [door(7.05, 1.62)] },
   { floor: 'eg', from: [3.38, 0], to: [3.38, 7], thickness: 0.24, openings: [door(3.35, 1)] },
   { floor: 'eg', from: [0, 3.9], to: [3.38, 3.9], thickness: 0.115 },
@@ -73,9 +73,9 @@ export const walls: Wall[] = [
   { floor: 'eg', from: [1.75, 8.65], to: [1.75, 11.615], thickness: 0.115 },
   { floor: 'eg', from: [4.35, 8.3], to: [4.35, 11.615], thickness: 0.24 },
 
-  { floor: 'og', from: [0, 0], to: [9.49, 0], thickness: 0.365, exterior: true, openings: [win(0.99, 2.135, 0.96, 1.135), win(6.365, 2.135, 0.96, 1.135)] },
+  { floor: 'og', from: [0, 0], to: [9.49, 0], thickness: 0.365, exterior: true, openings: [win(0.99, 2.135, 0.96, 1.01), win(6.365, 2.135, 0.96, 1.01)] },
   { floor: 'og', from: [9.49, 0], to: [9.49, 11.615], thickness: 0.365, exterior: true, openings: [win(1.115, 1.01, 0, 2.1), win(5.5, 1.635, 0, 2.1), win(9.5, 1.01, 0, 2.1)] },
-  { floor: 'og', from: [0, 11.615], to: [9.49, 11.615], thickness: 0.365, exterior: true, openings: [win(0.915, 2.26, 0.96, 1.135), win(5.615, 2.26, 0.96, 1.135)] },
+  { floor: 'og', from: [0, 11.615], to: [9.49, 11.615], thickness: 0.365, exterior: true, openings: [win(0.915, 2.26, 0.96, 1.01), win(5.615, 2.26, 0.96, 1.01)] },
   { floor: 'og', from: [0, 0], to: [0, 11.615], thickness: 0.365, exterior: true, openings: [win(1.3, 1.885, 1.09, 1.01), win(9.865, 1.01, 1.09, 1.01)] },
   { floor: 'og', from: [3.38, 1.9], to: [3.38, 11.615], thickness: 0.24, openings: [door(5.2, 0.9)] },
   { floor: 'og', from: [0, 4.15], to: [3.38, 4.15], thickness: 0.115, openings: [door(2.48, 0.88)] },
