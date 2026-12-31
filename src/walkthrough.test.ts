@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 import { addKitchen } from './kitchen'
+import { addLivingRoom } from './livingRoom'
 import { newProject, pantry } from './model'
 import { createWalkModel, doorSwing, doorways, moveWalker, obstaclesFromScene, settleWalker } from './walkthrough'
 import type { Walker } from './walkthrough'
@@ -11,9 +12,10 @@ describe('Rundgang', () => {
   const project = newProject()
   const { egHeight } = project.dimensions
   const model = createWalkModel(project)
-  const kitchen = new THREE.Group()
-  addKitchen(kitchen, false)
-  const furnished = createWalkModel(project, obstaclesFromScene(kitchen))
+  const home = new THREE.Group()
+  addKitchen(home, false, egHeight - 0.035)
+  addLivingRoom(home, false, egHeight - 0.035)
+  const furnished = createWalkModel(project, obstaclesFromScene(home))
 
   it('betritt das Haus durch die Haustür, aber nicht durch Wände oder Fenster', () => {
     expect(moveWalker(model, at(-1.5, 0, 7.6), 3, 0).x).toBeGreaterThan(1)
@@ -37,8 +39,17 @@ describe('Rundgang', () => {
   })
 
   it('lässt Küchenmöbel nicht durchqueren', () => {
-    expect(moveWalker(model, at(7.6, 0, 5), 0, -3).z).toBeCloseTo(2)
-    expect(moveWalker(furnished, at(7.6, 0, 5), 0, -3).z).toBeGreaterThan(3.3)
+    expect(moveWalker(model, at(8.6, 0, 5), 0, -3).z).toBeCloseTo(2)
+    expect(moveWalker(furnished, at(8.6, 0, 5), 0, -3).z).toBeGreaterThan(3.3)
+  })
+
+  it('hält im möblierten Wohn- und Essbereich die Wege frei', () => {
+    // From the hall between dining and living area to the terrace window, and up the stairs beside the slats …
+    expect(moveWalker(furnished, at(3.9, 0, 7.75), 5.5, 0).x).toBeGreaterThan(9)
+    expect(moveWalker(furnished, at(4.05, 0, 7.8), 0, -5).y).toBe(egHeight)
+    // … but not through the dining chairs or the sofa.
+    expect(moveWalker(furnished, at(6.85, 0, 7.9), 0, -3).z).toBeGreaterThan(7.3)
+    expect(moveWalker(furnished, at(8.8, 0, 7.9), 0, 3).z).toBeLessThan(8.25)
   })
 
   it('erreicht die Speisekammer nur durch die Tür in Schrankoptik', () => {

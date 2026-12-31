@@ -6,14 +6,17 @@ import { addGarden, addTree, createDaylightEnvironment, createSurfaces, loadSurf
 import skyUrl from './assets/photoreal/sky.hdr?url'
 import { floorElevation, formatMeasurement, frontDoorLeafWidth, isFrontDoor, kindSystems, measurementDistance, siteLayout, siteTrees, stair, stairOpening, walls } from './model'
 import { addKitchen, cabinetDoorLeaf } from './kitchen'
+import { addLivingRoom } from './livingRoom'
 import { doorId, startWalker, WalkthroughControls } from './walkthrough'
 import type { Walker } from './walkthrough'
 import type { Floor, MeasurementPoint, Point3, Project, System, Wall } from './model'
 
 export type View = 'plan' | '3d'
 export type SceneOptions = { eg: boolean; og: boolean; roof: boolean; elektro: boolean; lueftung: boolean }
+// Interior camera preset; every request increments the count so the same room can be shown again.
+export type InteriorFocus = { room: 'kitchen' | 'living'; count: number }
 type Props = {
-  project: Project; floor: Floor; view: View; options: SceneOptions; selected: string | null; kitchenFocus: number
+  project: Project; floor: Floor; view: View; options: SceneOptions; selected: string | null; interiorFocus: InteriorFocus
   draft: Point3[]; drawing: boolean; measuring: boolean; measurement: MeasurementPoint[]; walkthrough: boolean
   onPlace: (point: Point3) => void; onMeasure: (point: MeasurementPoint) => void; onSelect: (id: string) => void; onWalkthroughEnd: () => void
 }
@@ -329,7 +332,7 @@ function addMeasurement(group: THREE.Group, points: MeasurementPoint[], plan: bo
   group.add(label)
 }
 
-function addScene(group: THREE.Group, props: Omit<Props, 'kitchenFocus' | 'walkthrough' | 'onWalkthroughEnd'>, surfaces: ReturnType<typeof createSurfaces> | null) {
+function addScene(group: THREE.Group, props: Omit<Props, 'interiorFocus' | 'walkthrough' | 'onWalkthroughEnd'>, surfaces: ReturnType<typeof createSurfaces> | null) {
   const { project, view, floor, options, selected, draft } = props
   const plan = view === 'plan'
   const facade = new THREE.MeshStandardMaterial({ color: plan ? 0x71877a : project.colors.facade, map: surfaces?.plaster ?? null, normalMap: surfaces?.plasterNormal ?? null, normalScale: new THREE.Vector2(0.38, 0.38), roughness: 0.91 })
@@ -378,7 +381,7 @@ function addScene(group: THREE.Group, props: Omit<Props, 'kitchenFocus' | 'walkt
   if (plan) {
     const y = floorElevation(project, floor) + 0.55
     const labels: [string, number, number, number][] = floor === 'eg'
-      ? [['Garage', (siteLayout.garageLeftX + siteLayout.garageRightX) / 2, 2.5, 2.4], ['Speise', 4.35, 1.45, 1.5], ['Garderobe', 0.9, 10.1, 1.5], ['Wohnen · Essen', 7, 6, 2.6], ['Küche', 7.4, 1.55, 1.2]]
+      ? [['Garage', (siteLayout.garageLeftX + siteLayout.garageRightX) / 2, 2.5, 2.4], ['Speise', 4.35, 1.45, 1.5], ['Garderobe', 0.9, 10.1, 1.5], ['Wohnen · Essen', 6.9, 7.75, 2.6], ['Küche', 7.4, 1.55, 1.2]]
       : [['Kind', 7.8, 2.6, 1.4], ['Flur', 5.2, 5.3, 1.2], ['Bad', 1.7, 9.4, 1.2]]
     for (const [label, x, z, width] of labels) addPlanLabel(group, label, x, z, y, width)
   }
@@ -414,7 +417,10 @@ function addScene(group: THREE.Group, props: Omit<Props, 'kitchenFocus' | 'walkt
     }
   }
   if (visible('eg')) {
-    addKitchen(group, plan)
+    // Interior views without the upper floor close the ground floor with a slab just above the walls.
+    const ceiling = !plan && !options.og ? project.dimensions.egHeight + 0.02 : project.dimensions.egHeight - 0.035
+    addKitchen(group, plan, ceiling)
+    addLivingRoom(group, plan, ceiling)
     const stairMaterial = new THREE.MeshStandardMaterial({ color: 0xc3b9a9 })
     for (let i = 0; i < stair.steps; i++) {
       const h = plan ? 0.025 : project.dimensions.egHeight * (i + 1) / stair.steps
@@ -500,11 +506,11 @@ export default function Scene(props: Props) {
   const walkRef = useRef<WalkthroughControls | null>(null)
   const walkerRef = useRef<Walker | null>(null)
   const propsRef = useRef(props)
-  const { project, view, floor, options, selected, kitchenFocus, draft, drawing, measuring, measurement, walkthrough, onPlace, onMeasure, onSelect, onWalkthroughEnd } = props
+  const { project, view, floor, options, selected, interiorFocus, draft, drawing, measuring, measurement, walkthrough, onPlace, onMeasure, onSelect, onWalkthroughEnd } = props
 
   useEffect(() => {
-    propsRef.current = { project, view, floor, options, selected, kitchenFocus, draft, drawing, measuring, measurement, walkthrough, onPlace, onMeasure, onSelect, onWalkthroughEnd }
-  }, [project, view, floor, options, selected, kitchenFocus, draft, drawing, measuring, measurement, walkthrough, onPlace, onMeasure, onSelect, onWalkthroughEnd])
+    propsRef.current = { project, view, floor, options, selected, interiorFocus, draft, drawing, measuring, measurement, walkthrough, onPlace, onMeasure, onSelect, onWalkthroughEnd }
+  }, [project, view, floor, options, selected, interiorFocus, draft, drawing, measuring, measurement, walkthrough, onPlace, onMeasure, onSelect, onWalkthroughEnd])
 
   useEffect(() => {
     const container = containerRef.current
@@ -675,15 +681,21 @@ export default function Scene(props: Props) {
   useEffect(() => {
     const camera = cameraRef.current
     const controls = controlsRef.current
-    if (view !== '3d' || !kitchenFocus || !(camera instanceof THREE.PerspectiveCamera) || !controls) return
-    // Looks from the dining area past the peninsula; narrow canvases need more distance to show the whole kitchen width.
-    const target = new THREE.Vector3(7.3, 1.15, 1.3)
-    const fit = 2.3 / (Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect)
-    camera.position.copy(target).addScaledVector(new THREE.Vector3(0.2, 0.1, 1).normalize(), THREE.MathUtils.clamp(fit, 6, 9))
-    controls.target.copy(target)
+    if (view !== '3d' || !interiorFocus.count || !(camera instanceof THREE.PerspectiveCamera) || !controls) return
+    if (interiorFocus.room === 'kitchen') {
+      // Looks from the dining area past the peninsula; narrow canvases need more distance to show the whole kitchen width.
+      const target = new THREE.Vector3(7.3, 1.15, 1.3)
+      const fit = 2.3 / (Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect)
+      camera.position.copy(target).addScaledVector(new THREE.Vector3(0.2, 0.1, 1).normalize(), THREE.MathUtils.clamp(fit, 6, 9))
+      controls.target.copy(target)
+    } else {
+      // From behind the hob across the dining table to the sofa, like the planning views.
+      camera.position.set(8.05, 1.72, 1.5)
+      controls.target.set(6.45, 0.95, 9.2)
+    }
     controls.update()
     renderRef.current?.()
-  }, [kitchenFocus, view])
+  }, [interiorFocus, view])
 
   useEffect(() => {
     const scene = sceneRef.current

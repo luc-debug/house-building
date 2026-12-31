@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import Scene from './Scene'
-import type { SceneOptions, View } from './Scene'
+import type { InteriorFocus, SceneOptions, View } from './Scene'
 import { defaultHeights, floorNames, formatMeasurement, kindNames, kindSystems, measurementDistance, newProject, normalizeRal, parseProject, ralToHex } from './model'
 import type { Floor, InstallationPoint, MeasurementPoint, Point3, PointKind, Project, Route, System } from './model'
 import './App.css'
@@ -103,7 +103,7 @@ function App() {
   const [view, setView] = useState<View>('plan')
   const [floor, setFloor] = useState<Floor>('eg')
   const [options, setOptions] = useState<SceneOptions>({ eg: true, og: true, roof: true, elektro: true, lueftung: true })
-  const [kitchenFocus, setKitchenFocus] = useState(0)
+  const [interiorFocus, setInteriorFocus] = useState<InteriorFocus>({ room: 'kitchen', count: 0 })
   const [walkthrough, setWalkthrough] = useState(false)
   const [tool, setTool] = useState<Tool>('select')
   const [selected, setSelected] = useState<string | null>(null)
@@ -140,12 +140,12 @@ function App() {
     if (next === view) return
     setMeasurement([]); setView(next); setWalkthrough(false)
   }
-  function showKitchen() {
+  function showInterior(room: InteriorFocus['room']) {
     setMeasurement([])
     setWalkthrough(false)
     setOptions((current) => ({ ...current, eg: true, og: false, roof: false }))
     setView('3d')
-    setKitchenFocus((current) => current + 1)
+    setInteriorFocus((current) => ({ room, count: current.count + 1 }))
   }
   function toggleWalkthrough() {
     if (walking) {
@@ -306,12 +306,13 @@ function App() {
           <div><span className="eyebrow">HAUSMODELL</span><h1>{view === 'plan' ? floorNames[floor] : walking ? 'Rundgang' : 'Perspektive'}</h1></div>
           <div className="canvas-actions">
             <button className={`button ${walking ? 'button--dark' : 'button--plain'} walkthrough-button`} aria-pressed={walking} onClick={toggleWalkthrough}>{walking ? 'Rundgang beenden' : 'Rundgang starten'}</button>
-            <button className="button button--plain kitchen-view-button" onClick={showKitchen}>Küche ansehen</button>
+            <button className="button button--plain interior-view-button" onClick={() => showInterior('kitchen')}>Küche ansehen</button>
+            <button className="button button--plain interior-view-button" onClick={() => showInterior('living')}>Wohnzimmer ansehen</button>
             <div className="segmented view-switch"><button className={view === 'plan' ? 'active' : ''} onClick={() => changeView('plan')}>▦ &nbsp;2D-Grundriss</button><button className={view === '3d' ? 'active' : ''} onClick={() => changeView('3d')}>◇ &nbsp;3D-Ansicht</button></div>
           </div>
         </div>
         <div className="canvas-wrap">
-          <Scene project={project} floor={floor} view={view} options={options} selected={selected} kitchenFocus={kitchenFocus} draft={draft} drawing={drawing} measuring={measuring} measurement={measurement} walkthrough={walking} onPlace={place} onMeasure={measure} onSelect={(id) => { if (!drawing && !measuring) setSelected(id) }} onWalkthroughEnd={() => setWalkthrough(false)} />
+          <Scene project={project} floor={floor} view={view} options={options} selected={selected} interiorFocus={interiorFocus} draft={draft} drawing={drawing} measuring={measuring} measurement={measurement} walkthrough={walking} onPlace={place} onMeasure={measure} onSelect={(id) => { if (!drawing && !measuring) setSelected(id) }} onWalkthroughEnd={() => setWalkthrough(false)} />
           <div className="canvas-badge"><span className="status-dot" />{view === 'plan' ? `GRUNDRISS · ${floor === 'eg' ? 'EG' : 'OG'}` : walking ? 'RUNDGANG · AUGENHÖHE 1,65 M' : '3D-ANSICHT'}</div>
           <div className="canvas-help">{view === 'plan' ? 'Ziehen zum Verschieben · Mausrad zum Zoomen' : walking ? 'W/S oder ↑/↓ gehen · A/D seitwärts · ←/→ drehen · Ziehen zum Umsehen · Mausrad für Schritte · Umschalt schneller · Esc beendet' : 'Ziehen zum Drehen · Rechts ziehen zum Verschieben · Mausrad zum Zoomen'}</div>
           {view === '3d' && drawing && <div className="canvas-instruction">Zum Platzieren zurück zur 2D-Ansicht wechseln.</div>}

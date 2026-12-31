@@ -255,7 +255,7 @@ function addDecor(group: THREE.Group, materials: KitchenMaterials) {
 
 // Layout after the kitchen planning: kitchen line along the north wall between the tall cabinets in front of the pantry
 // and the oven column, peninsula with hob against the east wall.
-export function addKitchen(parent: THREE.Group, plan: boolean) {
+export function addKitchen(parent: THREE.Group, plan: boolean, ceiling: number) {
   const group = new THREE.Group()
   group.name = 'Küche'
   parent.add(group)
@@ -327,11 +327,11 @@ export function addKitchen(parent: THREE.Group, plan: boolean) {
   addPantryShelves(group, materials)
 
   for (const [x, z] of [[6.45, 1.5], [7.95, 1.5], [7.35, 3.05], [8.65, 3.05]]) {
-    cylinder(group, 0.065, 0.018, x, 2.715, z, materials.white)
-    cylinder(group, 0.042, 0.02, x, 2.703, z, materials.light)
+    cylinder(group, 0.065, 0.018, x, ceiling - 0.01, z, materials.white)
+    cylinder(group, 0.042, 0.02, x, ceiling - 0.022, z, materials.light)
     // Warm light cones as in the planning renders; otherwise only the cool daylight would colour the fronts.
     const spot = new THREE.SpotLight(0xffdcb4, 5, 6, 1, 0.8, 2)
-    spot.position.set(x, 2.69, z)
+    spot.position.set(x, ceiling - 0.035, z)
     spot.target.position.set(x, 0, z)
     group.add(spot, spot.target)
   }
