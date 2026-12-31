@@ -104,6 +104,7 @@ function App() {
   const [floor, setFloor] = useState<Floor>('eg')
   const [options, setOptions] = useState<SceneOptions>({ eg: true, og: true, roof: true, elektro: true, lueftung: true })
   const [kitchenFocus, setKitchenFocus] = useState(0)
+  const [walkthrough, setWalkthrough] = useState(false)
   const [tool, setTool] = useState<Tool>('select')
   const [selected, setSelected] = useState<string | null>(null)
   const [draft, setDraft] = useState<Point3[]>([])
@@ -115,6 +116,7 @@ function App() {
   const routeSystem: System | null = tool === 'elektro-route' ? 'elektro' : tool === 'lueftung-route' ? 'lueftung' : null
   const measuring = tool === 'measure'
   const drawing = tool !== 'select' && !measuring
+  const walking = walkthrough && view === '3d'
   const measuredDistance = measurement.length === 2 ? measurementDistance(measurement[0], measurement[1]) : null
 
   useEffect(() => {
@@ -136,13 +138,24 @@ function App() {
   }
   function changeView(next: View) {
     if (next === view) return
-    setMeasurement([]); setView(next)
+    setMeasurement([]); setView(next); setWalkthrough(false)
   }
   function showKitchen() {
     setMeasurement([])
+    setWalkthrough(false)
     setOptions((current) => ({ ...current, eg: true, og: false, roof: false }))
     setView('3d')
     setKitchenFocus((current) => current + 1)
+  }
+  function toggleWalkthrough() {
+    if (walking) {
+      setWalkthrough(false)
+      return
+    }
+    setMeasurement([])
+    setOptions((current) => ({ ...current, eg: true, og: true, roof: true }))
+    setView('3d')
+    setWalkthrough(true)
   }
   function changeTool(next: Tool) {
     if (next === tool) return
@@ -150,6 +163,7 @@ function App() {
     setDraft([]); setMeasurement([]); setTool(next); setSelected(null)
     if (next !== 'select' && next !== 'measure') {
       setView('plan')
+      setWalkthrough(false)
       const system = next === 'elektro-route' ? 'elektro' : next === 'lueftung-route' ? 'lueftung' : kindSystems[next]
       setOptions((current) => ({ ...current, [system]: true }))
       if (next === 'elektro-route') setRouteHeight(0.3)
@@ -289,16 +303,17 @@ function App() {
 
       <section className="canvas-panel">
         <div className="canvas-toolbar">
-          <div><span className="eyebrow">HAUSMODELL</span><h1>{view === 'plan' ? floorNames[floor] : 'Perspektive'}</h1></div>
+          <div><span className="eyebrow">HAUSMODELL</span><h1>{view === 'plan' ? floorNames[floor] : walking ? 'Rundgang' : 'Perspektive'}</h1></div>
           <div className="canvas-actions">
+            <button className={`button ${walking ? 'button--dark' : 'button--plain'} walkthrough-button`} aria-pressed={walking} onClick={toggleWalkthrough}>{walking ? 'Rundgang beenden' : 'Rundgang starten'}</button>
             <button className="button button--plain kitchen-view-button" onClick={showKitchen}>Küche ansehen</button>
             <div className="segmented view-switch"><button className={view === 'plan' ? 'active' : ''} onClick={() => changeView('plan')}>▦ &nbsp;2D-Grundriss</button><button className={view === '3d' ? 'active' : ''} onClick={() => changeView('3d')}>◇ &nbsp;3D-Ansicht</button></div>
           </div>
         </div>
         <div className="canvas-wrap">
-          <Scene project={project} floor={floor} view={view} options={options} selected={selected} kitchenFocus={kitchenFocus} draft={draft} drawing={drawing} measuring={measuring} measurement={measurement} onPlace={place} onMeasure={measure} onSelect={(id) => { if (!drawing && !measuring) setSelected(id) }} />
-          <div className="canvas-badge"><span className="status-dot" />{view === 'plan' ? `GRUNDRISS · ${floor === 'eg' ? 'EG' : 'OG'}` : '3D-ANSICHT'}</div>
-          <div className="canvas-help">{view === 'plan' ? 'Ziehen zum Verschieben · Mausrad zum Zoomen' : 'Ziehen zum Drehen · Rechts ziehen zum Verschieben · Mausrad zum Zoomen'}</div>
+          <Scene project={project} floor={floor} view={view} options={options} selected={selected} kitchenFocus={kitchenFocus} draft={draft} drawing={drawing} measuring={measuring} measurement={measurement} walkthrough={walking} onPlace={place} onMeasure={measure} onSelect={(id) => { if (!drawing && !measuring) setSelected(id) }} onWalkthroughEnd={() => setWalkthrough(false)} />
+          <div className="canvas-badge"><span className="status-dot" />{view === 'plan' ? `GRUNDRISS · ${floor === 'eg' ? 'EG' : 'OG'}` : walking ? 'RUNDGANG · AUGENHÖHE 1,65 M' : '3D-ANSICHT'}</div>
+          <div className="canvas-help">{view === 'plan' ? 'Ziehen zum Verschieben · Mausrad zum Zoomen' : walking ? 'W/S oder ↑/↓ gehen · A/D seitwärts · ←/→ drehen · Ziehen zum Umsehen · Mausrad für Schritte · Umschalt schneller · Esc beendet' : 'Ziehen zum Drehen · Rechts ziehen zum Verschieben · Mausrad zum Zoomen'}</div>
           {view === '3d' && drawing && <div className="canvas-instruction">Zum Platzieren zurück zur 2D-Ansicht wechseln.</div>}
           {view === 'plan' && drawing && <div className="canvas-instruction">{routeSystem ? `Leitungspunkte anklicken · ${draft.length} gesetzt` : `${kindNames[tool as PointKind]} im Grundriss platzieren`}</div>}
           {measuring && <div className="canvas-instruction">{measurement.length === 0 ? 'Ersten Messpunkt anklicken' : measurement.length === 1 ? 'Zweiten Messpunkt anklicken' : `${formatMeasurement(measuredDistance ?? 0)} · Klick startet neue Messung`}</div>}

@@ -1,8 +1,10 @@
 import * as THREE from 'three'
+import { pantry } from './model'
 
 type KitchenMaterials = {
   front: THREE.MeshStandardMaterial
   carcass: THREE.MeshStandardMaterial
+  plinth: THREE.MeshStandardMaterial
   stone: THREE.MeshStandardMaterial
   stoneSide: THREE.MeshStandardMaterial
   shadow: THREE.MeshStandardMaterial
@@ -11,7 +13,40 @@ type KitchenMaterials = {
   steel: THREE.MeshStandardMaterial
   wood: THREE.MeshStandardMaterial
   light: THREE.MeshStandardMaterial
+  white: THREE.MeshStandardMaterial
 }
+
+// Ballerina HPL PRO front colour "Yoko Silk": a warm sand beige with a silky matt surface (averaged from the manufacturer's sample).
+const yokoSilk = 0xb6a590
+const frontMaterial = () => new THREE.MeshStandardMaterial({ color: yokoSilk, roughness: 0.52, metalness: 0 })
+const carcassMaterial = () => new THREE.MeshStandardMaterial({ color: 0xab9b87, roughness: 0.62 })
+// Plinths match the fronts but sit back in their own shadow.
+const plinthMaterial = () => new THREE.MeshStandardMaterial({ color: 0x8f806e, roughness: 0.6 })
+const shadowMaterial = () => new THREE.MeshStandardMaterial({ color: 0x242524, roughness: 0.66 })
+
+// Inner faces of the north and east exterior walls.
+const northFace = 0.1825
+const eastFace = 9.3075
+// Cabinets are 0.64 m deep; their fronts end 0.343 m in front of the carcass centre.
+const cabinetDepth = 0.64
+const frontReach = 0.343
+const lineZ = northFace + cabinetDepth / 2
+const ovenX = eastFace - 0.3125
+const lineStart = pantry.frontX
+const lineEnd = ovenX - 0.325
+const tallX = pantry.frontX - frontReach
+// The corner tall column ends just behind the worktop edge of the kitchen line.
+const cornerEnd = lineZ + 0.385
+const peninsulaLength = 2.4
+const peninsulaX = eastFace - peninsulaLength / 2
+const peninsulaZ = 2.7
+// Pantry shelving [minX, maxX, minZ, maxZ] along the inner faces of its north and west walls.
+const pantryShelfDepth = 0.4
+const pantrySouth = 2.45 - 0.0575
+const pantryShelves: [number, number, number, number][] = [
+  [3.5, pantry.wallX - 0.0575, northFace, northFace + pantryShelfDepth],
+  [3.5, 3.5 + pantryShelfDepth, northFace + pantryShelfDepth, pantrySouth],
+]
 
 function box(group: THREE.Group, width: number, height: number, depth: number, x: number, y: number, z: number, material: THREE.Material) {
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(width, height, depth), material)
@@ -55,8 +90,8 @@ function addKitchenFloor(group: THREE.Group, plan: boolean) {
 }
 
 function addBaseRun(group: THREE.Group, length: number, materials: KitchenMaterials, peninsula = false) {
-  const depth = peninsula ? 0.9 : 0.64
-  box(group, length - 0.05, 0.11, depth - 0.1, 0, 0.075, -0.025, materials.shadow)
+  const depth = peninsula ? 0.9 : cabinetDepth
+  box(group, length - 0.05, 0.11, depth - 0.1, 0, 0.075, peninsula ? 0 : -0.025, materials.plinth)
   box(group, length, 0.73, depth, 0, 0.49, 0, materials.carcass)
 
   const cabinetCount = Math.max(2, Math.round(length / (peninsula ? 0.75 : 0.58)))
@@ -70,9 +105,15 @@ function addBaseRun(group: THREE.Group, length: number, materials: KitchenMateri
       box(group, cabinetWidth - 0.012, front.height, 0.022, x, front.y, depth / 2 + 0.012, materials.front)
     }
     box(group, cabinetWidth - 0.035, 0.014, 0.025, x, 0.854, depth / 2 + 0.005, materials.shadow)
+    // Towards the dining area the peninsula shows doors as well.
+    if (peninsula) box(group, cabinetWidth - 0.012, 0.7175, 0.022, x, 0.50375, -depth / 2 - 0.012, materials.front)
   }
-  box(group, length + 0.045, 0.042, depth + 0.075, 0, peninsula ? 0.895 : 0.893, 0.018, materials.stone)
-  box(group, length + 0.045, 0.018, 0.025, 0, 0.878, depth / 2 + 0.05, materials.stoneSide)
+  const worktopDepth = depth + (peninsula ? 0.1 : 0.075)
+  const worktopZ = peninsula ? 0 : 0.018
+  const edgeZ = worktopZ + worktopDepth / 2 - 0.0055
+  box(group, length + 0.045, 0.042, worktopDepth, 0, peninsula ? 0.895 : 0.893, worktopZ, materials.stone)
+  box(group, length + 0.045, 0.018, 0.025, 0, 0.878, edgeZ, materials.stoneSide)
+  if (peninsula) box(group, length + 0.045, 0.018, 0.025, 0, 0.878, -edgeZ, materials.stoneSide)
 }
 
 function addUpperRun(group: THREE.Group, length: number, materials: KitchenMaterials) {
@@ -121,7 +162,10 @@ function addSink(group: THREE.Group, materials: KitchenMaterials) {
   cylinder(group, 0.013, 0.13, -0.065, 1.02, -0.205, materials.blackMetal, 12)
 }
 
-function addHob(group: THREE.Group, materials: KitchenMaterials) {
+function addHob(parent: THREE.Group, materials: KitchenMaterials, z: number) {
+  const group = new THREE.Group()
+  group.position.z = z
+  parent.add(group)
   box(group, 0.88, 0.014, 0.59, 0.05, 0.925, -0.02, materials.blackGlass)
   cylinder(group, 0.105, 0.017, 0.05, 0.94, -0.02, materials.blackMetal, 32)
   for (const radius of [0.04, 0.066, 0.09]) {
@@ -143,6 +187,7 @@ function addHob(group: THREE.Group, materials: KitchenMaterials) {
 }
 
 function addTallOven(group: THREE.Group, materials: KitchenMaterials) {
+  box(group, 0.575, 0.11, 0.54, 0, 0.075, -0.025, materials.plinth)
   box(group, 0.625, 2.58, 0.64, 0, 1.41, 0, materials.carcass)
   box(group, 0.6, 0.47, 0.022, 0, 0.365, 0.332, materials.front)
   box(group, 0.6, 0.69, 0.022, 0, 1.625, 0.332, materials.front)
@@ -158,6 +203,43 @@ function addTallOven(group: THREE.Group, materials: KitchenMaterials) {
   box(group, 0.018, 2.58, 0.65, -0.316, 1.41, 0, materials.front)
 }
 
+// Tall cabinet with a lower and an upper front; the joint lines up with the top of the base cabinet fronts.
+function addTallColumn(group: THREE.Group, width: number, materials: KitchenMaterials) {
+  box(group, width - 0.05, 0.11, 0.54, 0, 0.075, -0.025, materials.plinth)
+  box(group, width, 2.58, cabinetDepth, 0, 1.41, 0, materials.carcass)
+  box(group, width - 0.004, 0.7175, 0.022, 0, 0.50375, 0.332, materials.front)
+  box(group, width - 0.004, 1.8125, 0.022, 0, 1.77875, 0.332, materials.front)
+}
+
+// Plain shelving along the north and west walls of the pantry.
+function addPantryShelves(group: THREE.Group, materials: KitchenMaterials) {
+  for (const [minX, maxX, minZ, maxZ] of pantryShelves) {
+    const unit = new THREE.Group()
+    unit.userData.walkObstacle = true
+    group.add(unit)
+    const centerX = (minX + maxX) / 2
+    const centerZ = (minZ + maxZ) / 2
+    for (const y of [0.08, 0.5, 0.92, 1.34, 1.76, 2.18]) box(unit, maxX - minX, 0.025, maxZ - minZ, centerX, y, centerZ, materials.white)
+    if (maxX - minX > maxZ - minZ) {
+      for (const x of [minX + 0.0125, maxX - 0.0125]) box(unit, 0.025, 2.3, maxZ - minZ, x, 1.15, centerZ, materials.white)
+    } else {
+      for (const z of [minZ + 0.0125, maxZ - 0.0125]) box(unit, maxX - minX, 2.3, 0.025, centerX, 1.15, z, materials.white)
+    }
+  }
+}
+
+// Pantry door leaf in the look of the neighbouring tall cabinet fronts, built in the hinge frame:
+// x runs along the opening, the front face lies at z = 0 and the leaf extends towards +z.
+export function cabinetDoorLeaf(width: number, height: number): THREE.Group {
+  const leaf = new THREE.Group()
+  const top = Math.min(height, 2.685)
+  box(leaf, width - 0.004, top - 0.145, 0.022, width / 2, (top + 0.145) / 2, 0.011, frontMaterial())
+  // Joint and recessed plinth continue those of the tall cabinets.
+  box(leaf, width - 0.004, 0.01, 0.003, width / 2, 0.8675, 0.001, carcassMaterial())
+  box(leaf, width - 0.004, 0.12, 0.018, width / 2, 0.07, 0.107, plinthMaterial())
+  return leaf
+}
+
 function addDecor(group: THREE.Group, materials: KitchenMaterials) {
   const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.115, 0.065, 28), materials.wood)
   bowl.position.set(-1.05, 0.955, 0.03)
@@ -171,6 +253,8 @@ function addDecor(group: THREE.Group, materials: KitchenMaterials) {
   })
 }
 
+// Layout after the kitchen planning: kitchen line along the north wall between the tall cabinets in front of the pantry
+// and the oven column, peninsula with hob against the east wall.
 export function addKitchen(parent: THREE.Group, plan: boolean) {
   const group = new THREE.Group()
   group.name = 'Küche'
@@ -178,53 +262,82 @@ export function addKitchen(parent: THREE.Group, plan: boolean) {
   addKitchenFloor(group, plan)
 
   const materials: KitchenMaterials = {
-    front: new THREE.MeshStandardMaterial({ color: 0xf3f2ee, roughness: 0.36, metalness: 0.02 }),
-    carcass: new THREE.MeshStandardMaterial({ color: 0xe4e3de, roughness: 0.62 }),
+    front: frontMaterial(),
+    carcass: carcassMaterial(),
+    plinth: plinthMaterial(),
     stone: new THREE.MeshStandardMaterial({ color: 0xa99b87, roughness: 0.73 }),
     stoneSide: new THREE.MeshStandardMaterial({ color: 0x928574, roughness: 0.8 }),
-    shadow: new THREE.MeshStandardMaterial({ color: 0x242524, roughness: 0.66 }),
+    shadow: shadowMaterial(),
     blackGlass: new THREE.MeshPhysicalMaterial({ color: 0x111313, roughness: 0.12, metalness: 0.42, clearcoat: 1, clearcoatRoughness: 0.08 }),
     blackMetal: new THREE.MeshStandardMaterial({ color: 0x191b1a, roughness: 0.28, metalness: 0.68 }),
     steel: new THREE.MeshStandardMaterial({ color: 0xaeb1ae, roughness: 0.24, metalness: 0.88 }),
     wood: new THREE.MeshStandardMaterial({ color: 0x936337, roughness: 0.75 }),
     light: new THREE.MeshStandardMaterial({ color: 0xffe3b1, emissive: 0xffc46b, emissiveIntensity: 3 }),
+    white: new THREE.MeshStandardMaterial({ color: 0xf3f2ee, roughness: 0.5 }),
   }
+  // The pantry door fills the gap between the last tall cabinet and the pantry's south wall.
+  const tallColumns: [number, number][] = [[northFace, cornerEnd], [cornerEnd, pantry.doorFrom]]
 
   if (plan) {
-    box(group, 0.64, 0.16, 1.65, 4.79, 0.1, 9.95, materials.stone)
-    box(group, 3, 0.16, 0.96, 6.4, 0.1, 8.65, materials.stone)
-    box(group, 0.64, 0.16, 0.625, 4.79, 0.1, 11.0875, materials.front)
+    const tallBack = tallX - cabinetDepth / 2
+    const ovenDepth = cabinetDepth + 0.023
+    box(group, lineEnd - lineStart, 0.16, cornerEnd - northFace, (lineStart + lineEnd) / 2, 0.1, (northFace + cornerEnd) / 2, materials.stone)
+    box(group, eastFace - lineEnd, 0.16, ovenDepth, (lineEnd + eastFace) / 2, 0.1, northFace + ovenDepth / 2, materials.front)
+    box(group, pantry.frontX - tallBack, 0.16, pantry.doorFrom - northFace, (tallBack + pantry.frontX) / 2, 0.1, (northFace + pantry.doorFrom) / 2, materials.front)
+    box(group, 0.03, 0.16, pantry.doorTo - pantry.doorFrom, pantry.frontX - 0.015, 0.1, (pantry.doorFrom + pantry.doorTo) / 2, materials.front)
+    box(group, peninsulaLength, 0.16, 1, peninsulaX, 0.1, peninsulaZ, materials.stone)
+    for (const [minX, maxX, minZ, maxZ] of pantryShelves) box(group, maxX - minX, 0.16, maxZ - minZ, (minX + maxX) / 2, 0.1, (minZ + maxZ) / 2, materials.white)
     return
   }
 
-  const wallRun = new THREE.Group()
-  wallRun.position.set(4.79, 0, 9.95)
-  wallRun.rotation.y = Math.PI / 2
-  group.add(wallRun)
-  addBaseRun(wallRun, 1.65, materials)
-
-  const peninsula = new THREE.Group()
-  peninsula.position.set(6.4, 0, 8.65)
-  peninsula.rotation.y = Math.PI
-  group.add(peninsula)
-  addBaseRun(peninsula, 3, materials, true)
+  const line = new THREE.Group()
+  line.position.set((lineStart + lineEnd) / 2, 0, lineZ)
+  line.userData.walkObstacle = true
+  group.add(line)
+  addBaseRun(line, lineEnd - lineStart, materials)
+  addBacksplash(line, lineEnd - lineStart, materials)
+  addUpperRun(line, lineEnd - lineStart, materials)
+  addSink(line, materials)
 
   const oven = new THREE.Group()
-  oven.position.set(4.79, 0, 11.0875)
-  oven.rotation.y = Math.PI / 2
+  oven.position.set(ovenX, 0, lineZ)
+  oven.userData.walkObstacle = true
   group.add(oven)
-
-  addBacksplash(wallRun, 1.65, materials)
-  addUpperRun(wallRun, 1.65, materials)
-  addSink(wallRun, materials)
-  addHob(peninsula, materials)
-  addDecor(peninsula, materials)
   addTallOven(oven, materials)
 
-  for (const [x, z] of [[6.1, 9.8], [7.9, 9.8], [6.1, 7.4], [7.9, 7.4]]) {
-    const rim = cylinder(group, 0.065, 0.018, x, 2.715, z, materials.front)
-    const light = cylinder(group, 0.042, 0.02, x, 2.703, z, materials.light)
-    rim.rotation.y = 0
-    light.rotation.y = 0
+  for (const [from, to] of tallColumns) {
+    const column = new THREE.Group()
+    column.position.set(tallX, 0, (from + to) / 2)
+    column.rotation.y = Math.PI / 2
+    column.userData.walkObstacle = true
+    group.add(column)
+    addTallColumn(column, to - from, materials)
   }
+
+  const peninsula = new THREE.Group()
+  peninsula.position.set(peninsulaX, 0, peninsulaZ)
+  peninsula.rotation.y = Math.PI
+  peninsula.userData.walkObstacle = true
+  group.add(peninsula)
+  addBaseRun(peninsula, peninsulaLength, materials, true)
+  box(peninsula, 0.02, 0.852, 0.946, peninsulaLength / 2 + 0.01, 0.446, 0, materials.front)
+  addHob(peninsula, materials, 0.12)
+  addDecor(peninsula, materials)
+
+  addPantryShelves(group, materials)
+
+  for (const [x, z] of [[6.45, 1.5], [7.95, 1.5], [7.35, 3.05], [8.65, 3.05]]) {
+    cylinder(group, 0.065, 0.018, x, 2.715, z, materials.white)
+    cylinder(group, 0.042, 0.02, x, 2.703, z, materials.light)
+    // Warm light cones as in the planning renders; otherwise only the cool daylight would colour the fronts.
+    const spot = new THREE.SpotLight(0xffdcb4, 5, 6, 1, 0.8, 2)
+    spot.position.set(x, 2.69, z)
+    spot.target.position.set(x, 0, z)
+    group.add(spot, spot.target)
+  }
+  // Soft warm fill from the dining area stands in for the light bounced off the wooden floor.
+  const fill = new THREE.SpotLight(0xffe1c2, 6, 10, 0.75, 1, 2)
+  fill.position.set(7.3, 1.6, 6.8)
+  fill.target.position.set(7.3, 0.8, 1.2)
+  group.add(fill, fill.target)
 }

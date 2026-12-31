@@ -4,26 +4,29 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js'
 import { addGarden, addTree, createDaylightEnvironment, createSurfaces, loadSurfacePhotos } from './appearance'
 import skyUrl from './assets/photoreal/sky.hdr?url'
-import { floorElevation, formatMeasurement, kindSystems, measurementDistance, siteLayout, walls } from './model'
-import { addKitchen } from './kitchen'
+import { floorElevation, formatMeasurement, frontDoorLeafWidth, isFrontDoor, kindSystems, measurementDistance, siteLayout, siteTrees, stair, stairOpening, walls } from './model'
+import { addKitchen, cabinetDoorLeaf } from './kitchen'
+import { doorId, startWalker, WalkthroughControls } from './walkthrough'
+import type { Walker } from './walkthrough'
 import type { Floor, MeasurementPoint, Point3, Project, System, Wall } from './model'
 
 export type View = 'plan' | '3d'
 export type SceneOptions = { eg: boolean; og: boolean; roof: boolean; elektro: boolean; lueftung: boolean }
 type Props = {
   project: Project; floor: Floor; view: View; options: SceneOptions; selected: string | null; kitchenFocus: number
-  draft: Point3[]; drawing: boolean; measuring: boolean; measurement: MeasurementPoint[]
-  onPlace: (point: Point3) => void; onMeasure: (point: MeasurementPoint) => void; onSelect: (id: string) => void
+  draft: Point3[]; drawing: boolean; measuring: boolean; measurement: MeasurementPoint[]; walkthrough: boolean
+  onPlace: (point: Point3) => void; onMeasure: (point: MeasurementPoint) => void; onSelect: (id: string) => void; onWalkthroughEnd: () => void
 }
 
 const systemColor: Record<System, number> = { elektro: 0xf49b45, lueftung: 0x28a4b4 }
 
 function box(group: THREE.Group, width: number, height: number, depth: number, x: number, y: number, z: number, material: THREE.Material, angle = 0) {
-  if (width <= 0 || height <= 0 || depth <= 0) return
+  if (width <= 0 || height <= 0 || depth <= 0) return null
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(width, height, depth), material)
   mesh.position.set(x, y, z)
   mesh.rotation.y = angle
   group.add(mesh)
+  return mesh
 }
 
 function cylinderBetween(group: THREE.Group, start: THREE.Vector3, end: THREE.Vector3, radius: number, material: THREE.Material, segments = 12) {
@@ -54,7 +57,7 @@ function wallMesh(group: THREE.Group, wall: Wall, height: number, elevation: num
   const openings = [...(wall.openings ?? [])].sort((a, b) => a.at - b.at)
   const segment = (start: number, end: number, bottom: number, top: number, mat: THREE.Material, thick = wall.thickness) => {
     const center = (start + end) / 2
-    box(group, end - start, top - bottom, thick, x + dx * center / length, elevation + (bottom + top) / 2, z + dz * center / length, mat, angle)
+    return box(group, end - start, top - bottom, thick, x + dx * center / length, elevation + (bottom + top) / 2, z + dz * center / length, mat, angle)
   }
   let cursor = cornerInset
   for (const opening of openings) {
@@ -105,13 +108,13 @@ function wallMesh(group: THREE.Group, wall: Wall, height: number, elevation: num
         const doorMaterial = opening.kind === 'garage'
           ? frame
           : new THREE.MeshStandardMaterial({ color: 0xd4c9b8, roughness: 0.72, metalness: 0.08 })
-        if (opening.kind === 'door' && wall.exterior && wall.floor === 'eg' && Math.abs(opening.at - 7.05) < 0.01) {
-          const doorWidth = 1.07
+        const leaf: (THREE.Mesh | null)[] = []
+        if (isFrontDoor(wall, opening)) {
           const modernDoor = new THREE.MeshStandardMaterial({ color: 0x4b5050, roughness: 0.48, metalness: 0.32 })
           const hardware = new THREE.MeshStandardMaterial({ color: 0x1d2020, roughness: 0.28, metalness: 0.72 })
-          const doorEnd = Math.min(start + doorWidth, end)
+          const doorEnd = Math.min(start + frontDoorLeafWidth, end)
 
-          segment(start, doorEnd, 0, Math.min(height, opening.height), modernDoor, 0.045)
+          leaf.push(segment(start, doorEnd, 0, Math.min(height, opening.height), modernDoor, 0.045))
           if (end > doorEnd) segment(doorEnd, end, 0, Math.min(height, opening.height), glass, 0.025)
 
           segment(start, end, 0, 0.055, frame, 0.09)
@@ -122,11 +125,24 @@ function wallMesh(group: THREE.Group, wall: Wall, height: number, elevation: num
 
           const handleZ = z + dz * (start + 0.82) / length
           const keypadZ = z + dz * (start + 0.82) / length
-          box(group, 0.028, 1.18, 0.035, x - wall.thickness * 0.38, elevation + 1.39, handleZ, hardware, 0)
-          box(group, 0.018, 0.18, 0.075, x - wall.thickness * 0.43, elevation + 1.05, keypadZ, hardware, 0)
-          box(group, 0.018, 0.045, 0.035, x - wall.thickness * 0.45, elevation + 1.12, keypadZ, frame, 0)
-        } else {
-          segment(start, end, 0, Math.min(height, opening.height), doorMaterial, 0.035)
+          leaf.push(
+            box(group, 0.028, 1.18, 0.035, x - wall.thickness * 0.38, elevation + 1.39, handleZ, hardware, 0),
+            box(group, 0.018, 0.18, 0.075, x - wall.thickness * 0.43, elevation + 1.05, keypadZ, hardware, 0),
+            box(group, 0.018, 0.045, 0.035, x - wall.thickness * 0.45, elevation + 1.12, keypadZ, frame, 0),
+          )
+        } else if (opening.cabinetFront === undefined) {
+          leaf.push(segment(start, end, 0, Math.min(height, opening.height), doorMaterial, 0.035))
+        }
+        if (opening.kind === 'door') {
+          // Leaves hang on a hinge at the opening start so the walkthrough can swing them open.
+          const offset = opening.cabinetFront ?? 0
+          const hinge = new THREE.Group()
+          hinge.position.set(x + (dx * start + dz * offset) / length, elevation, z + (dz * start - dx * offset) / length)
+          hinge.rotation.y = angle
+          hinge.userData.doorId = doorId(wall, opening)
+          group.add(hinge)
+          for (const mesh of leaf) if (mesh) hinge.attach(mesh)
+          if (opening.cabinetFront !== undefined) hinge.add(cabinetDoorLeaf(end - start, Math.min(height, opening.height)))
         }
         if (opening.kind === 'garage') {
           for (let y = 0.45; y < Math.min(height, opening.height); y += 0.45) {
@@ -313,7 +329,7 @@ function addMeasurement(group: THREE.Group, points: MeasurementPoint[], plan: bo
   group.add(label)
 }
 
-function addScene(group: THREE.Group, props: Omit<Props, 'kitchenFocus'>, surfaces: ReturnType<typeof createSurfaces> | null) {
+function addScene(group: THREE.Group, props: Omit<Props, 'kitchenFocus' | 'walkthrough' | 'onWalkthroughEnd'>, surfaces: ReturnType<typeof createSurfaces> | null) {
   const { project, view, floor, options, selected, draft } = props
   const plan = view === 'plan'
   const facade = new THREE.MeshStandardMaterial({ color: plan ? 0x71877a : project.colors.facade, map: surfaces?.plaster ?? null, normalMap: surfaces?.plasterNormal ?? null, normalScale: new THREE.Vector2(0.38, 0.38), roughness: 0.91 })
@@ -339,7 +355,6 @@ function addScene(group: THREE.Group, props: Omit<Props, 'kitchenFocus'>, surfac
   const visible = (f: Floor) => plan ? floor === f : options[f]
   const house: [number, number][] = [[0, 0], [9.49, 0], [9.49, 11.615], [0, 11.615]]
   const garage: [number, number][] = [[siteLayout.garageLeftX, 0.15], [siteLayout.garageRightX, -4.92], [siteLayout.garageRightX, siteLayout.garageFrontZ], [siteLayout.garageLeftX, siteLayout.garageFrontZ]]
-  const stairHole: [number, number][] = [[3.52, 3.25], [4.85, 3.25], [4.85, 7.05], [3.52, 7.05]]
 
   if (surfaces) {
     if (visible('eg')) {
@@ -363,12 +378,12 @@ function addScene(group: THREE.Group, props: Omit<Props, 'kitchenFocus'>, surfac
   if (plan) {
     const y = floorElevation(project, floor) + 0.55
     const labels: [string, number, number, number][] = floor === 'eg'
-      ? [['Garage', (siteLayout.garageLeftX + siteLayout.garageRightX) / 2, 2.5, 2.4], ['Speise', 4.1, 1.4, 1.5], ['Garderobe', 0.9, 10.1, 1.5], ['Wohnen · Essen', 7, 6, 2.6], ['Küche', 7.2, 10.1, 1.2]]
+      ? [['Garage', (siteLayout.garageLeftX + siteLayout.garageRightX) / 2, 2.5, 2.4], ['Speise', 4.35, 1.45, 1.5], ['Garderobe', 0.9, 10.1, 1.5], ['Wohnen · Essen', 7, 6, 2.6], ['Küche', 7.4, 1.55, 1.2]]
       : [['Kind', 7.8, 2.6, 1.4], ['Flur', 5.2, 5.3, 1.2], ['Bad', 1.7, 9.4, 1.2]]
     for (const [label, x, z, width] of labels) addPlanLabel(group, label, x, z, y, width)
   }
-  if (visible('og')) group.add(horizontalShape(house, [stairHole], project.dimensions.egHeight - 0.035, slab))
-  if (!plan && visible('eg') && !options.og) group.add(horizontalShape(house, [stairHole], project.dimensions.egHeight + 0.02, slab))
+  if (visible('og')) group.add(horizontalShape(house, [stairOpening], project.dimensions.egHeight - 0.035, slab))
+  if (!plan && visible('eg') && !options.og) group.add(horizontalShape(house, [stairOpening], project.dimensions.egHeight + 0.02, slab))
   if (surfaces && options.eg && options.roof) {
     const garageRoof = new THREE.MeshStandardMaterial({ color: 0x68774b, roughness: 1, metalness: 0, side: THREE.DoubleSide })
     const garageRoofSlab = new THREE.MeshStandardMaterial({ color: 0xbfc0b8, roughness: 0.96, side: THREE.DoubleSide })
@@ -400,10 +415,10 @@ function addScene(group: THREE.Group, props: Omit<Props, 'kitchenFocus'>, surfac
   }
   if (visible('eg')) {
     addKitchen(group, plan)
-    const stair = new THREE.MeshStandardMaterial({ color: 0xc3b9a9 })
-    for (let i = 0; i < 16; i++) {
-      const h = plan ? 0.025 : project.dimensions.egHeight * (i + 1) / 16
-      box(group, 1, h, 0.235, 4.05, h / 2, 6.95 - i * 0.235, stair)
+    const stairMaterial = new THREE.MeshStandardMaterial({ color: 0xc3b9a9 })
+    for (let i = 0; i < stair.steps; i++) {
+      const h = plan ? 0.025 : project.dimensions.egHeight * (i + 1) / stair.steps
+      box(group, stair.width, h, stair.treadDepth, stair.centerX, h / 2, stair.firstTreadZ - i * stair.treadDepth, stairMaterial)
     }
   }
 
@@ -481,12 +496,15 @@ export default function Scene(props: Props) {
   const controlsRef = useRef<OrbitControls | null>(null)
   const renderRef = useRef<(() => void) | null>(null)
   const surfacesRef = useRef<ReturnType<typeof createSurfaces> | null>(null)
+  const canvasRef = useRef<HTMLCanvasElement | null>(null)
+  const walkRef = useRef<WalkthroughControls | null>(null)
+  const walkerRef = useRef<Walker | null>(null)
   const propsRef = useRef(props)
-  const { project, view, floor, options, selected, kitchenFocus, draft, drawing, measuring, measurement, onPlace, onMeasure, onSelect } = props
+  const { project, view, floor, options, selected, kitchenFocus, draft, drawing, measuring, measurement, walkthrough, onPlace, onMeasure, onSelect, onWalkthroughEnd } = props
 
   useEffect(() => {
-    propsRef.current = { project, view, floor, options, selected, kitchenFocus, draft, drawing, measuring, measurement, onPlace, onMeasure, onSelect }
-  }, [project, view, floor, options, selected, kitchenFocus, draft, drawing, measuring, measurement, onPlace, onMeasure, onSelect])
+    propsRef.current = { project, view, floor, options, selected, kitchenFocus, draft, drawing, measuring, measurement, walkthrough, onPlace, onMeasure, onSelect, onWalkthroughEnd }
+  }, [project, view, floor, options, selected, kitchenFocus, draft, drawing, measuring, measurement, walkthrough, onPlace, onMeasure, onSelect, onWalkthroughEnd])
 
   useEffect(() => {
     const container = containerRef.current
@@ -520,9 +538,7 @@ export default function Scene(props: Props) {
       ground.position.set(2, -0.13, 3)
       site.add(ground)
       addGarden(site)
-      addTree(site, 16, -3, 117)
-      addTree(site, 19, 9, 231)
-      addTree(site, -15, -13, 349)
+      for (const tree of siteTrees) addTree(site, tree.x, tree.z, tree.seed)
       site.traverse((node) => {
         if (node instanceof THREE.Mesh) {
           node.castShadow = node !== ground
@@ -550,6 +566,7 @@ export default function Scene(props: Props) {
     }
     scene.add(sun)
     container.appendChild(renderer.domElement)
+    canvasRef.current = renderer.domElement
     const camera = view === 'plan'
       ? new THREE.OrthographicCamera(-12, 12, 12, -12, 0.1, 100)
       : new THREE.PerspectiveCamera(40, 1, 0.1, 300)
@@ -567,9 +584,12 @@ export default function Scene(props: Props) {
     controls.mouseButtons.LEFT = view === 'plan' ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE
     controls.update()
     let frameId = 0
-    const render = () => {
+    const render = (now: number) => {
       frameId = 0
-      controls.update()
+      const walk = walkRef.current
+      if (walk) {
+        if (walk.update(now)) requestRender()
+      } else controls.update()
       renderer.render(scene, camera)
     }
     const requestRender = () => { if (!frameId) frameId = requestAnimationFrame(render) }
@@ -648,16 +668,19 @@ export default function Scene(props: Props) {
       if (site) disposeGroup(site)
       surfaces?.dispose(); surfacesRef.current = null
       environment?.dispose(); sky?.dispose(); renderer.dispose(); renderer.domElement.remove(); sceneRef.current = null; renderRef.current = null
-      cameraRef.current = null; controlsRef.current = null
+      cameraRef.current = null; controlsRef.current = null; canvasRef.current = null
     }
   }, [view, floor])
 
   useEffect(() => {
     const camera = cameraRef.current
     const controls = controlsRef.current
-    if (view !== '3d' || !kitchenFocus || !camera || !controls) return
-    camera.position.set(8.7, 1.75, 3.9)
-    controls.target.set(5.5, 1.2, 9.6)
+    if (view !== '3d' || !kitchenFocus || !(camera instanceof THREE.PerspectiveCamera) || !controls) return
+    // Looks from the dining area past the peninsula; narrow canvases need more distance to show the whole kitchen width.
+    const target = new THREE.Vector3(7.3, 1.15, 1.3)
+    const fit = 2.3 / (Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect)
+    camera.position.copy(target).addScaledVector(new THREE.Vector3(0.2, 0.1, 1).normalize(), THREE.MathUtils.clamp(fit, 6, 9))
+    controls.target.copy(target)
     controls.update()
     renderRef.current?.()
   }, [kitchenFocus, view])
@@ -669,6 +692,7 @@ export default function Scene(props: Props) {
     groupRef.current = group
     addScene(group, { project, floor, view, options, selected, draft, drawing, measuring, measurement, onPlace, onMeasure, onSelect }, surfacesRef.current)
     scene.add(group)
+    walkRef.current?.attach(group, project)
     renderRef.current?.()
     return () => {
       scene.remove(group)
@@ -677,5 +701,39 @@ export default function Scene(props: Props) {
     }
   }, [project, options, selected, draft, view, floor, drawing, measuring, measurement, onPlace, onMeasure, onSelect])
 
-  return <div ref={containerRef} className={`scene ${props.drawing ? 'scene--drawing' : ''} ${props.measuring ? 'scene--measuring' : ''}`} aria-label={view === 'plan' ? 'Interaktiver Grundriss' : 'Dreidimensionale Hausansicht'} />
+  useEffect(() => {
+    if (!walkthrough || view !== '3d') {
+      walkerRef.current = null
+      return
+    }
+    const camera = cameraRef.current
+    const controls = controlsRef.current
+    const canvas = canvasRef.current
+    if (!(camera instanceof THREE.PerspectiveCamera) || !controls || !canvas) return
+    const orbit = { position: camera.position.clone(), quaternion: camera.quaternion.clone(), order: camera.rotation.order, fov: camera.fov, target: controls.target.clone() }
+    controls.enabled = false
+    camera.fov = 65
+    camera.updateProjectionMatrix()
+    // The walker survives a renderer rebuild (e.g. a storey switch) and only resets when a new tour starts.
+    const walk = new WalkthroughControls(camera, canvas, walkerRef.current ?? startWalker(), () => renderRef.current?.(), () => propsRef.current.onWalkthroughEnd())
+    walk.attach(groupRef.current, propsRef.current.project)
+    walkRef.current = walk
+    return () => {
+      walkerRef.current = walk.walker
+      walk.dispose()
+      walkRef.current = null
+      camera.fov = orbit.fov
+      camera.rotation.order = orbit.order
+      camera.position.copy(orbit.position)
+      camera.quaternion.copy(orbit.quaternion)
+      camera.updateProjectionMatrix()
+      controls.target.copy(orbit.target)
+      controls.enabled = true
+      controls.update()
+      renderRef.current?.()
+    }
+  }, [walkthrough, view, floor])
+
+  const label = view === 'plan' ? 'Interaktiver Grundriss' : walkthrough ? 'Rundgang in Ich-Perspektive' : 'Dreidimensionale Hausansicht'
+  return <div ref={containerRef} className={`scene ${props.drawing ? 'scene--drawing' : ''} ${props.measuring ? 'scene--measuring' : ''} ${walkthrough ? 'scene--walking' : ''}`} aria-label={label} />
 }

@@ -41,7 +41,11 @@ export function newProject(): Project {
   }
 }
 
-export type Opening = { at: number; width: number; bottom: number; height: number; kind: 'window' | 'door' | 'garage' }
+export type Opening = {
+  at: number; width: number; bottom: number; height: number; kind: 'window' | 'door' | 'garage'
+  // Door leaf in the look of a cabinet front, hung this far from the wall centre line towards (dirZ, −dirX).
+  cabinetFront?: number
+}
 export type Wall = { floor: Floor | 'garage'; from: [number, number]; to: [number, number]; thickness: number; exterior?: boolean; openings?: Opening[] }
 const win = (at: number, width: number, bottom: number, height: number): Opening => ({ at, width, bottom, height, kind: 'window' })
 const door = (at: number, width = 1): Opening => ({ at, width, bottom: 0, height: 2.13, kind: 'door' })
@@ -60,6 +64,21 @@ export const siteLayout = {
   frontFlowerStripWidth: 0.5,
 } as const
 
+// Straight flight along the inner wall: the first tread is at the south end, the top tread reaches the OG floor.
+export const stair = { centerX: 4.05, width: 1, firstTreadZ: 6.95, treadDepth: 0.235, steps: 16 } as const
+export const stairOpening: [number, number][] = [[3.52, 3.25], [4.85, 3.25], [4.85, 7.05], [3.52, 7.05]]
+export const siteTrees: { x: number; z: number; seed: number }[] = [{ x: 16, z: -3, seed: 117 }, { x: 19, z: 9, seed: 231 }, { x: -15, z: -13, seed: 349 }]
+
+// Kitchen planning: tall cabinets stand in front of the pantry wall, flush with the end of the pantry's south wall.
+// The pantry is entered through one of them – a door leaf that looks like a cabinet front.
+export const pantry = { wallX: 5.18, frontX: 5.9, doorFrom: 1.64, doorTo: 2.3925 } as const
+
+// The entrance opening holds a door leaf and a fixed glazed side panel.
+export const frontDoorLeafWidth = 1.07
+export function isFrontDoor(wall: Wall, opening: Opening): boolean {
+  return opening.kind === 'door' && wall.exterior === true && wall.floor === 'eg' && Math.abs(opening.at - 7.05) < 0.01
+}
+
 export const walls: Wall[] = [
   { floor: 'eg', from: [0, 0], to: [9.49, 0], thickness: 0.365, exterior: true, openings: [win(0.99, 2.135, 1.575, 1.01)] },
   { floor: 'eg', from: [9.49, 0], to: [9.49, 11.615], thickness: 0.365, exterior: true, openings: [win(1.115, 1.01, 0.23, 1.01), win(4.35, 3.89, 0, 2.22)] },
@@ -68,7 +87,11 @@ export const walls: Wall[] = [
   { floor: 'eg', from: [3.38, 0], to: [3.38, 7], thickness: 0.24, openings: [door(3.35, 1)] },
   { floor: 'eg', from: [0, 3.9], to: [3.38, 3.9], thickness: 0.115 },
   { floor: 'eg', from: [0, 7], to: [3.38, 7], thickness: 0.115, openings: [door(1.25, 0.9)] },
-  { floor: 'eg', from: [3.38, 2.45], to: [5.9, 2.45], thickness: 0.115, openings: [door(1.55, 0.75)] },
+  { floor: 'eg', from: [3.38, 2.45], to: [5.9, 2.45], thickness: 0.115 },
+  {
+    floor: 'eg', from: [pantry.wallX, 0], to: [pantry.wallX, 2.45], thickness: 0.115,
+    openings: [{ at: pantry.doorFrom, width: pantry.doorTo - pantry.doorFrom, bottom: 0, height: 2.7, kind: 'door', cabinetFront: pantry.frontX - pantry.wallX }],
+  },
   { floor: 'eg', from: [0, 8.65], to: [4.35, 8.65], thickness: 0.115, openings: [door(0.75, 0.9), door(3.05, 0.9)] },
   { floor: 'eg', from: [1.75, 8.65], to: [1.75, 11.615], thickness: 0.115 },
   { floor: 'eg', from: [4.35, 8.3], to: [4.35, 11.615], thickness: 0.24 },
