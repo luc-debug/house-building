@@ -38,6 +38,13 @@ describe('Rundgang', () => {
     expect(walker.x).toBeGreaterThan(4.7)
   })
 
+  it('lässt unter dem oberen Lauf der Kragarmtreppe hindurchgehen, aber nicht unter die niedrigen Stufen', () => {
+    const walker = moveWalker(model, at(4.05, 0, 3), 0, 3)
+    expect(walker.y).toBe(0)
+    expect(walker.z).toBeGreaterThan(4)
+    expect(walker.z).toBeLessThan(4.5)
+  })
+
   it('lässt Küchenmöbel nicht durchqueren', () => {
     expect(moveWalker(model, at(8.6, 0, 5), 0, -3).z).toBeCloseTo(2)
     expect(moveWalker(furnished, at(8.6, 0, 5), 0, -3).z).toBeGreaterThan(3.3)
@@ -78,7 +85,7 @@ describe('Rundgang', () => {
     const bedroom = doorAt(6.15, 4.6, egHeight)
     expect(doorSwing(model, bedroom, 5.5, 5.1)).toBeGreaterThan(0)
     expect(doorSwing(model, bedroom, 7, 5.1)).toBeLessThan(0)
-    // Towards the stairs there is no room, so this leaf always opens into the room.
+    // The leaf would catch the floating treads while swinging towards the stairs, so it always opens into the room.
     expect(doorSwing(model, doorAt(3.38, 3.35), 2.5, 3.85)).toBeLessThan(0)
   })
 })

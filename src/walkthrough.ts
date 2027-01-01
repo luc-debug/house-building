@@ -81,7 +81,9 @@ export function createWalkModel(project: Project, obstacles: Obstacle[] = []): W
   for (const wall of walls) solids.push(...wallSolids(wall, project.dimensions))
   for (let i = 0; i < stair.steps; i++) {
     const z = stair.firstTreadZ - i * stair.treadDepth
-    solids.push(rect(stair.centerX - stair.width / 2, stair.centerX + stair.width / 2, z - stair.treadDepth / 2, z + stair.treadDepth / 2, 0, egHeight * (i + 1) / stair.steps))
+    const top = egHeight * (i + 1) / stair.steps
+    // The cantilevered treads float, so there is headroom below the upper flight.
+    solids.push(rect(stair.centerX - stair.width / 2, stair.centerX + stair.width / 2, z - stair.treadDepth / 2, z + stair.treadDepth / 2, top - stair.treadThickness, top))
   }
   const house = bounds(walls.filter((wall) => wall.floor === 'eg' && wall.exterior).flatMap((wall) => [wall.from, wall.to]))
   const hole = bounds(stairOpening)
@@ -204,16 +206,22 @@ export function doorways(project: Project): Doorway[] {
 
 // A positive angle turns the leaf from the wall direction towards (dirZ, -dirX), like a positive rotation about the y axis.
 function leafFits(model: WalkModel, door: Doorway, angle: number): boolean {
-  const leafX = door.dirX * Math.cos(angle) + door.dirZ * Math.sin(angle)
-  const leafZ = door.dirZ * Math.cos(angle) - door.dirX * Math.sin(angle)
   const samples = Math.ceil(door.width / 0.1)
-  for (let i = 3; i <= samples; i++) {
-    const x = door.hingeX + leafX * door.width * i / samples
-    const z = door.hingeZ + leafZ * door.width * i / samples
-    for (const solid of model.solids) {
-      if (solid.top <= door.elevation + 0.1 || solid.bottom >= door.elevation + 2) continue
-      // Leaves may touch an adjoining wall, but must not pass through walls, stairs or furniture.
-      if (distanceTo(solid, x, z) < -0.02) return false
+  const turns = Math.ceil(Math.abs(angle) / 0.1)
+  for (let turn = 1; turn <= turns; turn++) {
+    const leafAngle = angle * turn / turns
+    const leafX = door.dirX * Math.cos(leafAngle) + door.dirZ * Math.sin(leafAngle)
+    const leafZ = door.dirZ * Math.cos(leafAngle) - door.dirX * Math.sin(leafAngle)
+    for (let i = 3; i <= samples; i++) {
+      const x = door.hingeX + leafX * door.width * i / samples
+      const z = door.hingeZ + leafZ * door.width * i / samples
+      for (const solid of model.solids) {
+        if (solid.top <= door.elevation + 0.1 || solid.bottom >= door.elevation + 2) continue
+        // Overhanging parts such as floating stair treads would catch the top of the leaf anywhere along its swing.
+        if (turn < turns && solid.bottom <= door.elevation + 0.1) continue
+        // Leaves may touch an adjoining wall, but must not pass through walls, stairs or furniture.
+        if (distanceTo(solid, x, z) < -0.02) return false
+      }
     }
   }
   return true

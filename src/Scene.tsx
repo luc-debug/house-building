@@ -4,9 +4,10 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js'
 import { addGarden, addTree, createDaylightEnvironment, createSurfaces, loadSurfacePhotos } from './appearance'
 import skyUrl from './assets/photoreal/sky.hdr?url'
-import { floorElevation, formatMeasurement, frontDoorLeafWidth, isFrontDoor, kindSystems, measurementDistance, siteLayout, siteTrees, stair, stairOpening, walls } from './model'
+import { floorElevation, formatMeasurement, frontDoorLeafWidth, isFrontDoor, kindSystems, measurementDistance, siteLayout, siteTrees, stairOpening, walls } from './model'
 import { addKitchen, cabinetDoorLeaf } from './kitchen'
 import { addLivingRoom } from './livingRoom'
+import { addStair } from './stair'
 import { doorId, startWalker, WalkthroughControls } from './walkthrough'
 import type { Walker } from './walkthrough'
 import type { Floor, MeasurementPoint, Point3, Project, System, Wall } from './model'
@@ -421,11 +422,7 @@ function addScene(group: THREE.Group, props: Omit<Props, 'interiorFocus' | 'walk
     const ceiling = !plan && !options.og ? project.dimensions.egHeight + 0.02 : project.dimensions.egHeight - 0.035
     addKitchen(group, plan, ceiling)
     addLivingRoom(group, plan, ceiling)
-    const stairMaterial = new THREE.MeshStandardMaterial({ color: 0xc3b9a9 })
-    for (let i = 0; i < stair.steps; i++) {
-      const h = plan ? 0.025 : project.dimensions.egHeight * (i + 1) / stair.steps
-      box(group, stair.width, h, stair.treadDepth, stair.centerX, h / 2, stair.firstTreadZ - i * stair.treadDepth, stairMaterial)
-    }
+    addStair(group, plan, project.dimensions.egHeight)
   }
 
   for (const point of project.points) {
@@ -471,7 +468,8 @@ function addScene(group: THREE.Group, props: Omit<Props, 'interiorFocus' | 'walk
   if (!plan) {
     group.traverse((node) => {
       if (node instanceof THREE.Mesh && !node.userData.measurementOverlay) {
-        node.castShadow = node.material !== glass
+        // Window and railing glass would otherwise cast solid shadows.
+        node.castShadow = node.material !== glass && !node.userData.clearGlass
         node.receiveShadow = true
       }
     })

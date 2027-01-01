@@ -34,7 +34,8 @@ const coffeeTable = { x: 7.45, z: 9.45, length: 1.1, width: 0.65, height: 0.43 }
 const lowboard = { z: 9.9, length: 2, depth: 0.45, height: 0.5 }
 const sideboard = { x: stairSide + 0.005 + 0.225, z: 4.25, length: 1.6, depth: 0.45, height: 0.8 }
 const plant = { x: 4.86, z: 5.33 }
-const slats = { minZ: 5.7, count: 16 }
+// The slats screen the lower flight up to minZ; above, the stair's glass railing takes over.
+export const slats = { minZ: 5.7, count: 16 }
 const floorLamp = { x: 4.92, z: 11.12 }
 const downlights: [number, number][] = [[5.45, 4.4], [8.25, 4.4], [5.45, 7], [8.25, 7], [5.75, 9], [7.9, 9], [5.75, 10.85], [7.9, 10.85]]
 
@@ -441,10 +442,11 @@ function addWallDecor(parent: THREE.Object3D, m: Materials) {
     [10.6, [[0, '#e7c9a0'], [0.5, '#f3e6cf'], [0.52, '#b48a54'], [1, '#6e5233']]],
   ]
   for (const [z, stops] of landscapes) addPicture(parent, eastFace, 1.5, z, -Math.PI / 2, 0.58, 0.42, m.oak, new THREE.Mesh(gradient(0.46, 0.3, stops), print))
-  // Black and white photos above the sideboard, hung on the side of the stairs.
-  const photos: [number, number, number, number][] = [[3.82, 1.5, 0.24, 0.3], [4.2, 1.44, 0.3, 0.24], [4.58, 1.5, 0.24, 0.3]]
-  for (const [z, y, width, height] of photos) {
-    addPicture(parent, stairSide, y, z, Math.PI / 2, width, height, blackFrame, new THREE.Mesh(gradient(width - 0.1, height - 0.1, [[0, '#9a9a96'], [0.6, '#4d4d4b'], [1, '#2c2c2b']]), print))
+  // Black and white photos stand on the sideboard, leaning back slightly: the floating stairs behind it leave no wall to hang them on.
+  const photos: [number, number, number, number][] = [[0.07, 3.96, 0.24, 0.3], [0.07, 4.27, 0.24, 0.3], [0.19, 4.11, 0.3, 0.24]]
+  for (const [inset, z, width, height] of photos) {
+    const photo = addPicture(parent, sideboard.x - sideboard.depth / 2 + inset, sideboard.height + height / 2, z, Math.PI / 2, width, height, blackFrame, new THREE.Mesh(gradient(width - 0.1, height - 0.1, [[0, '#9a9a96'], [0.6, '#4d4d4b'], [1, '#2c2c2b']]), print))
+    photo.rotation.set(-0.1, Math.PI / 2, 0, 'YXZ')
   }
   // Four white orchids on black on the pantry wall.
   const orchids = new THREE.Group()

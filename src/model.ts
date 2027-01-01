@@ -64,8 +64,9 @@ export const siteLayout = {
   frontFlowerStripWidth: 0.5,
 } as const
 
-// Straight flight along the inner wall: the first tread is at the south end, the top tread reaches the OG floor.
-export const stair = { centerX: 4.05, width: 1, firstTreadZ: 6.95, treadDepth: 0.235, steps: 16 } as const
+// Straight cantilevered flight: open oak treads are anchored in the face of the inner wall (x = 3.50).
+// The first tread is at the south end, the top tread reaches the OG floor.
+export const stair = { centerX: 4.025, width: 1.05, firstTreadZ: 6.95, treadDepth: 0.235, treadThickness: 0.08, steps: 16 } as const
 export const stairOpening: [number, number][] = [[3.52, 3.25], [4.85, 3.25], [4.85, 7.05], [3.52, 7.05]]
 export const siteTrees: { x: number; z: number; seed: number }[] = [{ x: 16, z: -3, seed: 117 }, { x: 19, z: 9, seed: 231 }, { x: -15, z: -13, seed: 349 }]
 
@@ -81,7 +82,8 @@ export function isFrontDoor(wall: Wall, opening: Opening): boolean {
 
 export const walls: Wall[] = [
   { floor: 'eg', from: [0, 0], to: [9.49, 0], thickness: 0.365, exterior: true, openings: [win(0.99, 2.135, 1.575, 1.01)] },
-  { floor: 'eg', from: [9.49, 0], to: [9.49, 11.615], thickness: 0.365, exterior: true, openings: [win(1.115, 1.01, 0.23, 1.01), win(4.35, 3.89, 0, 2.22)] },
+  // The kitchen window is floor-length; its head lines up with the terrace window.
+  { floor: 'eg', from: [9.49, 0], to: [9.49, 11.615], thickness: 0.365, exterior: true, openings: [win(1.115, 1.01, 0, 2.22), win(4.35, 3.89, 0, 2.22)] },
   { floor: 'eg', from: [0, 11.615], to: [9.49, 11.615], thickness: 0.365, exterior: true, openings: [win(2.04, 1.135, 1.575, 1.01), win(5.615, 2.26, 1.575, 1.01)] },
   { floor: 'eg', from: [0, 0], to: [0, 11.615], thickness: 0.365, exterior: true, openings: [door(7.05, 1.62)] },
   { floor: 'eg', from: [3.38, 0], to: [3.38, 7], thickness: 0.24, openings: [door(3.35, 1)] },
